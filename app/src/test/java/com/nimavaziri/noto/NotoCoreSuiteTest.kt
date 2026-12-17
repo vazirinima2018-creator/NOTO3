@@ -105,7 +105,7 @@ class NotoCoreSuiteTest {
     @Test
     fun backupCodec_roundTripsRelationshipsAndRejectsUnsupportedSchema() {
         val projects = listOf(
-            ProjectEntity(id = 10, name = "کارهای خانه", colorHex = "#286B5D", createdAt = 100L, updatedAt = 100L)
+            ProjectEntity(id = 10, name = "کارهای خانه", colorHex = "#286B5D", description = "خانه", createdAt = 100L, updatedAt = 100L)
         )
         val notes = listOf(
             NoteEntity(
@@ -114,6 +114,8 @@ class NotoCoreSuiteTest {
                 body = "- [ ] نان\n- [ ] شیر",
                 normalizedSearch = PersianNormalizer.normalizeForSearch("لیست خرید هفتگی نان شیر"),
                 projectId = 10,
+                isPinned = true,
+                tags = "خرید,خانه",
                 createdAt = 200L,
                 updatedAt = 250L
             )
@@ -122,6 +124,8 @@ class NotoCoreSuiteTest {
             TaskEntity(
                 id = 30,
                 title = "خرید از نانوایی",
+                details = "نان سنگک",
+                priority = "HIGH",
                 isCompleted = false,
                 dueDateIso = "2026-12-11",
                 dueInstantUtcMillis = null,
@@ -166,7 +170,7 @@ class NotoCoreSuiteTest {
         )
         val rawJson = BackupCodec.encodeJson(projects, notes, tasks, interests, finances, exportedAtUtcMillis = 500L)
         val preview = BackupCodec.validateAndPreview(rawJson).getOrThrow()
-        assertEquals(2, preview.schemaVersion)
+        assertEquals(3, preview.schemaVersion)
         assertEquals(1, preview.projectCount)
         assertEquals(1, preview.noteCount)
         assertEquals(1, preview.taskCount)
@@ -178,6 +182,11 @@ class NotoCoreSuiteTest {
         assertEquals(10L, decoded.tasks.single().projectId)
         assertEquals(20L, decoded.tasks.single().relatedNoteId)
         assertEquals("WEEKLY", decoded.tasks.single().recurrenceRule)
+        assertEquals("HIGH", decoded.tasks.single().priority)
+        assertEquals("نان سنگک", decoded.tasks.single().details)
+        assertTrue(decoded.notes.single().isPinned)
+        assertEquals("خرید,خانه", decoded.notes.single().tags)
+        assertEquals("خانه", decoded.projects.single().description)
         assertEquals("جدایی نادر از سیمین", decoded.interests.single().title)
         assertEquals(250_000L, decoded.finances.single().amountToman)
         val md = BackupCodec.exportMarkdown(decoded.projects, decoded.notes, decoded.tasks, decoded.interests, decoded.finances)
@@ -185,7 +194,7 @@ class NotoCoreSuiteTest {
         assertTrue(md.contains("لیست خرید هفتگی"))
         assertTrue(md.contains("جدایی نادر از سیمین"))
         assertTrue(md.contains("250000"))
-        val futureSchemaJson = rawJson.replace("\"schemaVersion\": 2", "\"schemaVersion\": 99")
+        val futureSchemaJson = rawJson.replace("\"schemaVersion\": 3", "\"schemaVersion\": 99")
         assertFalse(BackupCodec.validateAndPreview(futureSchemaJson).isSuccess)
     }
     @Test

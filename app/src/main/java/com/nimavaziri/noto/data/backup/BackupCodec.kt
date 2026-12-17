@@ -8,12 +8,13 @@ import com.nimavaziri.noto.domain.text.PersianNormalizer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-const val CURRENT_BACKUP_SCHEMA_VERSION = 2
+const val CURRENT_BACKUP_SCHEMA_VERSION = 3
 @Serializable
 data class BackupProjectDto(
     val id: Long,
     val name: String,
     val colorHex: String? = null,
+    val description: String = "",
     val createdAt: Long,
     val updatedAt: Long
 )
@@ -23,6 +24,8 @@ data class BackupNoteDto(
     val title: String,
     val body: String,
     val projectId: Long? = null,
+    val isPinned: Boolean = false,
+    val tags: String = "",
     val createdAt: Long,
     val updatedAt: Long
 )
@@ -30,6 +33,8 @@ data class BackupNoteDto(
 data class BackupTaskDto(
     val id: Long,
     val title: String,
+    val details: String = "",
+    val priority: String = "MEDIUM",
     val isCompleted: Boolean = false,
     val dueDateIso: String? = null,
     val dueInstantUtcMillis: Long? = null,
@@ -114,15 +119,17 @@ object BackupCodec {
             schemaVersion = CURRENT_BACKUP_SCHEMA_VERSION,
             exportedAtUtcMillis = exportedAtUtcMillis,
             projects = projects.map {
-                BackupProjectDto(it.id, it.name, it.colorHex, it.createdAt, it.updatedAt)
+                BackupProjectDto(it.id, it.name, it.colorHex, it.description, it.createdAt, it.updatedAt)
             },
             notes = notes.map {
-                BackupNoteDto(it.id, it.title, it.body, it.projectId, it.createdAt, it.updatedAt)
+                BackupNoteDto(it.id, it.title, it.body, it.projectId, it.isPinned, it.tags, it.createdAt, it.updatedAt)
             },
             tasks = tasks.map {
                 BackupTaskDto(
                     id = it.id,
                     title = it.title,
+                    details = it.details,
+                    priority = it.priority,
                     isCompleted = it.isCompleted,
                     dueDateIso = it.dueDateIso,
                     dueInstantUtcMillis = it.dueInstantUtcMillis,
@@ -203,15 +210,17 @@ object BackupCodec {
     }
     fun toEntities(payload: NotoBackupPayload): DecodedEntities {
         val projects = payload.projects.map {
-            ProjectEntity(it.id, it.name.trim(), it.colorHex, it.createdAt, it.updatedAt)
+            ProjectEntity(it.id, it.name.trim(), it.colorHex, it.description, it.createdAt, it.updatedAt)
         }
         val notes = payload.notes.map {
             NoteEntity(
                 id = it.id,
                 title = it.title,
                 body = it.body,
-                normalizedSearch = PersianNormalizer.normalizeForSearch("${it.title} ${it.body}"),
+                normalizedSearch = PersianNormalizer.normalizeForSearch("${it.title} ${it.body} ${it.tags}"),
                 projectId = it.projectId,
+                isPinned = it.isPinned,
+                tags = it.tags,
                 createdAt = it.createdAt,
                 updatedAt = it.updatedAt
             )
@@ -220,6 +229,8 @@ object BackupCodec {
             TaskEntity(
                 id = it.id,
                 title = it.title.trim(),
+                details = it.details,
+                priority = it.priority.takeIf { p -> p in setOf("LOW", "MEDIUM", "HIGH") } ?: "MEDIUM",
                 isCompleted = it.isCompleted,
                 dueDateIso = it.dueDateIso,
                 dueInstantUtcMillis = it.dueInstantUtcMillis,
@@ -231,7 +242,7 @@ object BackupCodec {
                 recurrenceRule = it.recurrenceRule,
                 projectId = it.projectId,
                 relatedNoteId = it.relatedNoteId,
-                normalizedTitle = PersianNormalizer.normalizeForSearch(it.title),
+                normalizedTitle = PersianNormalizer.normalizeForSearch("${it.title} ${it.details}"),
                 createdAt = it.createdAt,
                 updatedAt = it.updatedAt
             )

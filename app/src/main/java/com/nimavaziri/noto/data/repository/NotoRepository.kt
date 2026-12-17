@@ -41,23 +41,37 @@ class NotoRepository(private val dao: NotoDao) {
     val financeTransactions: Flow<List<FinanceTransactionEntity>> = dao.observeFinanceTransactions()
     val podcastFeeds: Flow<List<PodcastFeedEntity>> = dao.observePodcastFeeds()
     val podcastEpisodes: Flow<List<PodcastEpisodeEntity>> = dao.observePodcastEpisodes()
-    suspend fun saveProject(name: String, colorHex: String?): Long {
+    suspend fun saveProject(
+        id: Long = 0,
+        name: String,
+        colorHex: String?,
+        description: String = ""
+    ): Long {
         val now = System.currentTimeMillis()
-        return dao.insertProject(
-            ProjectEntity(
-                name = name.trim(),
-                colorHex = colorHex,
-                createdAt = now,
-                updatedAt = now
-            )
+        val existing = if (id > 0) dao.getAllProjectsSnapshot().firstOrNull { it.id == id } else null
+        val entity = ProjectEntity(
+            id = existing?.id ?: 0,
+            name = name.trim(),
+            colorHex = colorHex,
+            description = description.trim(),
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now
         )
+        return if (existing == null) {
+            dao.insertProject(entity)
+        } else {
+            dao.updateProject(entity)
+            existing.id
+        }
     }
     suspend fun deleteProject(projectId: Long) = dao.deleteProject(projectId)
     suspend fun saveNote(
         id: Long = 0,
         title: String,
         body: String,
-        projectId: Long?
+        projectId: Long?,
+        isPinned: Boolean = false,
+        tags: String = ""
     ): Long {
         val now = System.currentTimeMillis()
         val existing = if (id > 0) dao.getNoteById(id) else null
@@ -65,8 +79,10 @@ class NotoRepository(private val dao: NotoDao) {
             id = existing?.id ?: 0,
             title = title.trim(),
             body = body,
-            normalizedSearch = PersianNormalizer.normalizeForSearch("$title $body"),
+            normalizedSearch = PersianNormalizer.normalizeForSearch("$title $body $tags"),
             projectId = projectId,
+            isPinned = isPinned,
+            tags = tags.trim(),
             createdAt = existing?.createdAt ?: now,
             updatedAt = now
         )
@@ -88,6 +104,8 @@ class NotoRepository(private val dao: NotoDao) {
         recurrenceRule: RecurrenceRule,
         projectId: Long?,
         relatedNoteId: Long?,
+        details: String = "",
+        priority: String = "MEDIUM",
         zoneId: ZoneId = ZoneId.systemDefault()
     ): TaskEntity {
         val now = System.currentTimeMillis()
@@ -106,6 +124,8 @@ class NotoRepository(private val dao: NotoDao) {
         val entity = TaskEntity(
             id = existing?.id ?: 0,
             title = title.trim(),
+            details = details.trim(),
+            priority = priority.takeIf { it in setOf("LOW", "MEDIUM", "HIGH") } ?: "MEDIUM",
             isCompleted = existing?.isCompleted ?: false,
             dueDateIso = effectiveDueDate,
             dueInstantUtcMillis = reminderUtc,
@@ -117,7 +137,7 @@ class NotoRepository(private val dao: NotoDao) {
             recurrenceRule = recurrenceRule.takeIf { it != RecurrenceRule.NONE }?.name,
             projectId = projectId,
             relatedNoteId = relatedNoteId,
-            normalizedTitle = PersianNormalizer.normalizeForSearch(title),
+            normalizedTitle = PersianNormalizer.normalizeForSearch("$title $details"),
             createdAt = existing?.createdAt ?: now,
             updatedAt = now
         )
@@ -161,6 +181,8 @@ class NotoRepository(private val dao: NotoDao) {
             } else null
             val spawned = TaskEntity(
                 title = current.title,
+                details = current.details,
+                priority = current.priority,
                 isCompleted = false,
                 dueDateIso = nextDate.toString(),
                 dueInstantUtcMillis = nextReminderUtc,
@@ -265,10 +287,10 @@ class NotoRepository(private val dao: NotoDao) {
         val allTasks = dao.getAllTasksSnapshot()
         val allNotes = dao.getAllNotesSnapshot()
         val matchedTasks = (ftsTasks + allTasks.filter {
-            PersianNormalizer.matchesQuery(it.title, rawQuery)
+            PersianNormalizer.matchesQuery("${it.title} ${it.details}", rawQuery)
         }).distinctBy { it.id }
         val matchedNotes = (ftsNotes + allNotes.filter {
-            PersianNormalizer.matchesQuery("${it.title} ${it.body}", rawQuery)
+            PersianNormalizer.matchesQuery("${it.title} ${it.body} ${it.tags}", rawQuery)
         }).distinctBy { it.id }
         val out = mutableListOf<UnifiedSearchResult>()
         matchedTasks.forEach { t ->

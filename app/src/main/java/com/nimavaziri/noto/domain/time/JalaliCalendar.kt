@@ -125,4 +125,52 @@ object JalaliCalendar {
             "$m ${date.dayOfMonth}"
         }
     }
+    fun weekdayShort(date: LocalDate, isPersian: Boolean): String {
+        if (!isPersian) {
+            return date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+        }
+        return when (date.dayOfWeek) {
+            DayOfWeek.SATURDAY -> "شنبه"
+            DayOfWeek.SUNDAY -> "یک"
+            DayOfWeek.MONDAY -> "دوش"
+            DayOfWeek.TUESDAY -> "سه"
+            DayOfWeek.WEDNESDAY -> "چهار"
+            DayOfWeek.THURSDAY -> "پنج"
+            DayOfWeek.FRIDAY -> "جمعه"
+        }
+    }
+    fun dayNumber(date: LocalDate, isPersian: Boolean): Int =
+        if (isPersian) fromLocalDate(date).day else date.dayOfMonth
+    fun formatMonthTitle(isoDate: String, isPersian: Boolean): String {
+        val date = runCatching { LocalDate.parse(isoDate) }.getOrNull() ?: return isoDate
+        return if (isPersian) {
+            val j = fromLocalDate(date)
+            PersianNormalizer.toPersianDigits("${PERSIAN_MONTHS[j.month - 1]} ${j.year}")
+        } else {
+            val month = date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+            "$month ${date.year}"
+        }
+    }
+    fun formatNumeric(isoDate: String, isPersian: Boolean): String {
+        val date = runCatching { LocalDate.parse(isoDate) }.getOrNull() ?: return isoDate
+        return if (isPersian) {
+            val j = fromLocalDate(date)
+            PersianNormalizer.toPersianDigits(
+                "%04d/%02d/%02d".format(j.year, j.month, j.day)
+            )
+        } else {
+            "%04d/%02d/%02d".format(date.year, date.monthValue, date.dayOfMonth)
+        }
+    }
+    fun isSameDisplayMonth(firstIso: String, secondIso: String, isPersian: Boolean): Boolean {
+        val first = runCatching { LocalDate.parse(firstIso) }.getOrNull() ?: return false
+        val second = runCatching { LocalDate.parse(secondIso) }.getOrNull() ?: return false
+        return if (isPersian) {
+            val a = fromLocalDate(first)
+            val b = fromLocalDate(second)
+            a.year == b.year && a.month == b.month
+        } else {
+            first.year == second.year && first.month == second.month
+        }
+    }
 }

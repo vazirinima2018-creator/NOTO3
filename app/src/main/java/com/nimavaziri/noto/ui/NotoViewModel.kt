@@ -95,13 +95,14 @@ class NotoViewModel(
         _statusMessage.value = null
     }
     fun todayIso(): String = LocalDate.now(ZoneId.systemDefault()).toString()
-    fun quickAddTodayTask(title: String) {
+    fun quickAddTodayTask(title: String) = quickAddTask(title, todayIso())
+    fun quickAddTask(title: String, dueDateIso: String) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
             repository.saveTask(
                 title = trimmed,
-                dueDateIso = todayIso(),
+                dueDateIso = dueDateIso,
                 reminderLocalHour = null,
                 reminderLocalMinute = null,
                 requestExactAlarm = true,
@@ -120,7 +121,9 @@ class NotoViewModel(
         requestExactAlarm: Boolean,
         recurrenceRule: RecurrenceRule,
         projectId: Long?,
-        relatedNoteId: Long?
+        relatedNoteId: Long?,
+        details: String = "",
+        priority: String = "MEDIUM"
     ) {
         if (title.isBlank()) return
         viewModelScope.launch {
@@ -133,7 +136,9 @@ class NotoViewModel(
                 requestExactAlarm = requestExactAlarm,
                 recurrenceRule = recurrenceRule,
                 projectId = projectId,
-                relatedNoteId = relatedNoteId
+                relatedNoteId = relatedNoteId,
+                details = details,
+                priority = priority
             )
             if (saved.reminderInstantUtcMillis != null) {
                 TaskReminderScheduler.schedule(app, saved)
@@ -174,11 +179,13 @@ class NotoViewModel(
         title: String,
         body: String,
         projectId: Long?,
+        isPinned: Boolean = false,
+        tags: String = "",
         onSaved: (Long) -> Unit = {}
     ) {
         if (title.isBlank() && body.isBlank()) return
         viewModelScope.launch {
-            val savedId = repository.saveNote(id, title, body, projectId)
+            val savedId = repository.saveNote(id, title, body, projectId, isPinned, tags)
             onSaved(savedId)
         }
     }
@@ -187,10 +194,11 @@ class NotoViewModel(
             repository.deleteNote(noteId)
         }
     }
-    fun saveProject(name: String, colorHex: String?) {
+    fun saveProject(name: String, colorHex: String?) = saveProject(0, name, colorHex, "")
+    fun saveProject(id: Long, name: String, colorHex: String?, description: String) {
         if (name.isBlank()) return
         viewModelScope.launch {
-            repository.saveProject(name, colorHex)
+            repository.saveProject(id, name, colorHex, description)
         }
     }
     fun deleteProject(projectId: Long) {

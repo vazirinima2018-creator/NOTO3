@@ -100,19 +100,22 @@ fun InterestsHubScreen(
     onUpdateRating: (InterestItemEntity, Int) -> Unit,
     onDeleteInterest: (Long) -> Unit,
     onAddTransaction: (type: String, amountToman: Long, category: String, title: String) -> Unit,
-    onDeleteTransaction: (Long) -> Unit
+    onDeleteTransaction: (Long) -> Unit,
+    initialSection: InterestSection = InterestSection.FINANCE,
+    includeFinance: Boolean = true,
+    showSectionSelector: Boolean = true
 ) {
-    var activeSection by rememberSaveable { mutableStateOf(InterestSection.FINANCE) }
+    var activeSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
     Column(modifier = Modifier.fillMaxSize()) {
         // Section Selector Chips
-        FlowRow(
+        if (showSectionSelector) FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FilterChip(
+            if (includeFinance) FilterChip(
                 selected = activeSection == InterestSection.FINANCE,
                 onClick = { activeSection = InterestSection.FINANCE },
                 leadingIcon = { Icon(Icons.Rounded.AccountBalanceWallet, null, Modifier.size(18.dp)) },
@@ -240,7 +243,7 @@ private fun SimpleFinanceManagerSection(
         // 1. Clean Balance & Ratio Summary Card
         item {
             OutlinedCard(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(24.dp),
                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
             ) {
                 Column(
@@ -323,7 +326,7 @@ private fun SimpleFinanceManagerSection(
         }
         // 2. Quick Entry Form
         item {
-            OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+            OutlinedCard(shape = RoundedCornerShape(24.dp)) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -444,7 +447,7 @@ private fun SimpleFinanceManagerSection(
         }
         if (visibleTransactions.isEmpty()) {
             item {
-                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+                OutlinedCard(shape = RoundedCornerShape(24.dp)) {
                     Text(
                         text = if (isPersian) "هنوز موردی در دخل و خرج ثبت نشده است." else "No transactions recorded yet.",
                         modifier = Modifier.padding(16.dp),
@@ -560,7 +563,7 @@ private fun CategoryItemsSection(
             item {
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -583,7 +586,7 @@ private fun CategoryItemsSection(
         }
         // Quick Add Card for this Interest Category
         item {
-            OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+            OutlinedCard(shape = RoundedCornerShape(24.dp)) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -708,7 +711,7 @@ private fun CategoryItemsSection(
         }
         if (items.isEmpty()) {
             item {
-                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+                OutlinedCard(shape = RoundedCornerShape(24.dp)) {
                     Text(
                         text = if (isPersian) "هنوز موردی در این بخش اضافه نکرده‌ای." else "No items in this category yet.",
                         modifier = Modifier.padding(16.dp),
@@ -718,7 +721,7 @@ private fun CategoryItemsSection(
             }
         } else {
             items(items, key = { "int_${it.id}" }) { item ->
-                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
+                OutlinedCard(shape = RoundedCornerShape(24.dp)) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)

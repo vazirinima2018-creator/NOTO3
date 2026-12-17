@@ -29,20 +29,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,13 +70,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nimavaziri.noto.BuildConfig
 import com.nimavaziri.noto.R
@@ -80,6 +93,9 @@ import kotlinx.coroutines.launch
 enum class MoreDestination {
     AI_HUB,
     PODCAST,
+    PROJECTS,
+    INTERESTS,
+    FINANCE,
     ONLINE_TOOLS,
     BACKUP_RESTORE,
     SETTINGS,
@@ -138,18 +154,40 @@ private fun ExternalLinkResult.toErrorStringResOrNull(): Int? = when (this) {
     ExternalLinkResult.LAUNCH_FAILED -> R.string.external_link_error_failed
 }
 
+private data class MoreMenuEntry(
+    val destination: MoreDestination,
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String,
+    val accent: Boolean = false
+)
+
 @Composable
 fun MoreContainerScreen(
     destination: MoreDestination?,
     onSelectDestination: (MoreDestination?) -> Unit,
     viewModel: NotoViewModel,
-    onlineGateway: OnlineGateway
+    onlineGateway: OnlineGateway,
+    todayIso: String,
+    onEditProfile: () -> Unit
 ) {
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val projects by viewModel.projects.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val interests by viewModel.interests.collectAsStateWithLifecycle()
+    val transactions by viewModel.financeTransactions.collectAsStateWithLifecycle()
+    val isPersian = prefs.languageTag.startsWith("fa")
+
     if (destination != null) {
         BackHandler { onSelectDestination(null) }
     }
     when (destination) {
-        null -> MoreRootList(onSelect = onSelectDestination)
+        null -> MoreRootList(
+            viewModel = viewModel,
+            onSelect = onSelectDestination,
+            onEditProfile = onEditProfile
+        )
         MoreDestination.AI_HUB -> AiHubScreen(
             onBack = { onSelectDestination(null) }
         )
@@ -158,6 +196,63 @@ fun MoreContainerScreen(
             onlineGateway = onlineGateway,
             onBack = { onSelectDestination(null) }
         )
+        MoreDestination.PROJECTS -> PreviewProjectsScreen(
+            isPersian = isPersian,
+            projects = projects,
+            tasks = tasks,
+            notes = notes,
+            onBack = { onSelectDestination(null) },
+            onSaveProject = { id, name, color, description ->
+                viewModel.saveProject(id, name, color, description)
+            },
+            onDeleteProject = viewModel::deleteProject
+        )
+        MoreDestination.INTERESTS -> Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                SubScreenHeader(stringResource(R.string.more_interests_title)) {
+                    onSelectDestination(null)
+                }
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                InterestsHubScreen(
+                    todayIso = todayIso,
+                    isPersian = isPersian,
+                    interests = interests,
+                    transactions = transactions,
+                    onAddInterest = viewModel::addInterest,
+                    onCycleStatus = viewModel::cycleInterestStatus,
+                    onUpdateRating = viewModel::updateInterestRating,
+                    onDeleteInterest = viewModel::deleteInterest,
+                    onAddTransaction = viewModel::addFinanceTransaction,
+                    onDeleteTransaction = viewModel::deleteFinanceTransaction,
+                    initialSection = InterestSection.MOVIES,
+                    includeFinance = false
+                )
+            }
+        }
+        MoreDestination.FINANCE -> Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                SubScreenHeader(stringResource(R.string.more_finance_title)) {
+                    onSelectDestination(null)
+                }
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                InterestsHubScreen(
+                    todayIso = todayIso,
+                    isPersian = isPersian,
+                    interests = interests,
+                    transactions = transactions,
+                    onAddInterest = viewModel::addInterest,
+                    onCycleStatus = viewModel::cycleInterestStatus,
+                    onUpdateRating = viewModel::updateInterestRating,
+                    onDeleteInterest = viewModel::deleteInterest,
+                    onAddTransaction = viewModel::addFinanceTransaction,
+                    onDeleteTransaction = viewModel::deleteFinanceTransaction,
+                    initialSection = InterestSection.FINANCE,
+                    showSectionSelector = false
+                )
+            }
+        }
         MoreDestination.ONLINE_TOOLS -> OnlineToolsScreen(
             onlineGateway = onlineGateway,
             onBack = { onSelectDestination(null) }
@@ -177,62 +272,281 @@ fun MoreContainerScreen(
 }
 
 @Composable
-private fun MoreRootList(onSelect: (MoreDestination) -> Unit) {
+private fun MoreRootList(
+    viewModel: NotoViewModel,
+    onSelect: (MoreDestination) -> Unit,
+    onEditProfile: () -> Unit
+) {
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val projects by viewModel.projects.collectAsStateWithLifecycle()
+    val interests by viewModel.interests.collectAsStateWithLifecycle()
+    val transactions by viewModel.financeTransactions.collectAsStateWithLifecycle()
+    val isPersian = prefs.languageTag.startsWith("fa")
     val items = listOf(
-        Triple(MoreDestination.AI_HUB, Icons.Rounded.AutoAwesome, R.string.more_ai_hub_title to R.string.more_ai_hub_sub),
-        Triple(MoreDestination.PODCAST, Icons.Rounded.Headphones, R.string.more_podcast_title to R.string.more_podcast_sub),
-        Triple(MoreDestination.ONLINE_TOOLS, Icons.Rounded.OpenInBrowser, R.string.more_online_title to R.string.more_online_sub),
-        Triple(MoreDestination.BACKUP_RESTORE, Icons.Rounded.Backup, R.string.more_backup_title to R.string.more_backup_sub),
-        Triple(MoreDestination.SETTINGS, Icons.Rounded.Settings, R.string.more_settings_title to R.string.more_settings_sub),
-        Triple(MoreDestination.ABOUT, Icons.Rounded.Info, R.string.more_about_title to R.string.more_about_sub)
+        MoreMenuEntry(
+            MoreDestination.AI_HUB,
+            Icons.Rounded.AutoAwesome,
+            stringResource(R.string.more_ai_hub_title),
+            stringResource(R.string.more_ai_hub_sub)
+        ),
+        MoreMenuEntry(
+            MoreDestination.PODCAST,
+            Icons.Rounded.Headphones,
+            stringResource(R.string.more_podcast_title),
+            stringResource(R.string.more_podcast_sub),
+            accent = true
+        ),
+        MoreMenuEntry(
+            MoreDestination.PROJECTS,
+            Icons.Rounded.CreateNewFolder,
+            stringResource(R.string.projects_title),
+            stringResource(
+                R.string.more_projects_sub_format,
+                notoDigits(projects.size, isPersian)
+            )
+        ),
+        MoreMenuEntry(
+            MoreDestination.INTERESTS,
+            Icons.Rounded.Bookmark,
+            stringResource(R.string.more_interests_title),
+            stringResource(
+                R.string.more_interests_sub_format,
+                notoDigits(interests.size, isPersian)
+            )
+        ),
+        MoreMenuEntry(
+            MoreDestination.FINANCE,
+            Icons.Rounded.AccountBalanceWallet,
+            stringResource(R.string.more_finance_title),
+            stringResource(
+                R.string.more_finance_sub_format,
+                notoDigits(transactions.size, isPersian)
+            ),
+            accent = true
+        ),
+        MoreMenuEntry(
+            MoreDestination.ONLINE_TOOLS,
+            Icons.Rounded.OpenInBrowser,
+            stringResource(R.string.more_online_title),
+            stringResource(R.string.more_online_sub)
+        ),
+        MoreMenuEntry(
+            MoreDestination.BACKUP_RESTORE,
+            Icons.Rounded.Backup,
+            stringResource(R.string.more_backup_title),
+            stringResource(R.string.more_backup_sub)
+        ),
+        MoreMenuEntry(
+            MoreDestination.SETTINGS,
+            Icons.Rounded.Settings,
+            stringResource(R.string.more_settings_title),
+            stringResource(R.string.more_settings_sub)
+        ),
+        MoreMenuEntry(
+            MoreDestination.ABOUT,
+            Icons.Rounded.Info,
+            stringResource(R.string.more_about_title),
+            stringResource(R.string.more_about_sub)
+        )
     )
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        items(items) { (dest, icon, resPair) ->
-            MoreMenuItem(
-                icon = icon,
-                title = stringResource(resPair.first),
-                subtitle = stringResource(resPair.second),
-                onClick = { onSelect(dest) }
+        item {
+            Text(
+                stringResource(R.string.nav_more),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold
             )
         }
-        item { Spacer(Modifier.height(72.dp)) }
+        item {
+            NotoPreviewCard(cornerRadius = 24, onClick = onEditProfile) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    FantasyVectorAvatar(
+                        avatarId = prefs.userAvatarId,
+                        auraId = prefs.userAuraId,
+                        size = 62.dp
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            prefs.userFullName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            prefs.userBioMotto.ifBlank {
+                                listOf(prefs.userRoleTitle, prefs.userCity)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · ")
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            stringResource(R.string.more_profile_edit),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        item {
+            NotoPreviewCard(cornerRadius = 24) {
+                Column {
+                    items.forEachIndexed { index, entry ->
+                        MoreMenuItem(entry = entry, onClick = { onSelect(entry.destination) })
+                        if (index < items.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 74.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            NotoPreviewCard(cornerRadius = 24) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.appearance_warm_paper),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple(ThemePreference.LIGHT, R.string.theme_light, Icons.Rounded.LightMode),
+                            Triple(ThemePreference.DARK, R.string.theme_dark, Icons.Rounded.DarkMode),
+                            Triple(ThemePreference.SYSTEM, R.string.theme_system, Icons.Rounded.PhoneAndroid)
+                        ).forEach { (theme, labelRes, icon) ->
+                            val selected = prefs.theme == theme
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .clickable { viewModel.setTheme(theme) },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                },
+                                contentColor = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(icon, null, Modifier.size(17.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        stringResource(labelRes),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(88.dp)) }
     }
 }
 
 @Composable
 private fun MoreMenuItem(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
+    entry: MoreMenuEntry,
     onClick: () -> Unit
 ) {
-    OutlinedCard(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 64.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            .defaultMinSize(minHeight = 68.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = if (entry.accent) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            },
+            contentColor = if (entry.accent) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            }
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(entry.icon, contentDescription = null, modifier = Modifier.size(21.dp))
             }
         }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                entry.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                entry.subtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -240,18 +554,23 @@ private fun MoreMenuItem(
 private fun SubScreenHeader(title: String, onBack: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        TextButton(
+        IconButton(
             onClick = onBack,
-            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            modifier = Modifier.size(48.dp)
         ) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.action_close))
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(R.string.action_close)
+            )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
+            fontWeight = FontWeight.ExtraBold
+        )
     }
 }
 
@@ -306,8 +625,8 @@ private fun AiHubScreen(onBack: () -> Unit) {
         item {
             OutlinedCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Text(
                     text = stringResource(R.string.ai_hub_intro_notice),
@@ -335,8 +654,8 @@ private fun AiHubScreen(onBack: () -> Unit) {
                         val result = ExternalLinkLauncher.openInExternalBrowser(context, targetUrl)
                         linkError = result.takeIf { it != ExternalLinkResult.LAUNCHED }
                     },
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Row(
                     modifier = Modifier
@@ -424,8 +743,8 @@ private fun PodcastScreen(
         item {
             OutlinedCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),

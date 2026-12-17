@@ -11,6 +11,8 @@ data class ProjectEntity(
     val id: Long = 0,
     val name: String,
     val colorHex: String? = null,
+    @ColumnInfo(name = "description", defaultValue = "''")
+    val description: String = "",
     val createdAt: Long,
     val updatedAt: Long
 )
@@ -36,6 +38,10 @@ data class NoteEntity(
     val normalizedSearch: String,
     @ColumnInfo(name = "project_id")
     val projectId: Long? = null,
+    @ColumnInfo(name = "is_pinned", defaultValue = "0")
+    val isPinned: Boolean = false,
+    @ColumnInfo(name = "tags", defaultValue = "''")
+    val tags: String = "",
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
     @ColumnInfo(name = "updated_at")
@@ -77,6 +83,10 @@ data class TaskEntity(
     @ColumnInfo(name = "rowid")
     val id: Long = 0,
     val title: String,
+    @ColumnInfo(name = "details", defaultValue = "''")
+    val details: String = "",
+    @ColumnInfo(name = "priority", defaultValue = "'MEDIUM'")
+    val priority: String = "MEDIUM",
     @ColumnInfo(name = "is_completed")
     val isCompleted: Boolean = false,
     @ColumnInfo(name = "due_date_iso")

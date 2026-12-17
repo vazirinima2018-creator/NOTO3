@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PodcastFeedEntity::class,
         PodcastEpisodeEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class NotoDatabase : RoomDatabase() {
@@ -64,6 +64,16 @@ abstract class NotoDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_finance_transactions_date_iso` ON `finance_transactions` (`date_iso`)")
             }
         }
+        /** Adds preview-parity fields without touching or deleting any existing user row. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `projects` ADD COLUMN `description` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `notes` ADD COLUMN `is_pinned` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `notes` ADD COLUMN `tags` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `details` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `priority` TEXT NOT NULL DEFAULT 'MEDIUM'")
+            }
+        }
         fun getInstance(context: Context): NotoDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -71,7 +81,7 @@ abstract class NotoDatabase : RoomDatabase() {
                     NotoDatabase::class.java,
                     "noto_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

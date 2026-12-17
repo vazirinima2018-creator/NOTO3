@@ -5,8 +5,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,16 +26,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Interests
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -62,6 +72,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,20 +80,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nimavaziri.noto.R
 import com.nimavaziri.noto.data.local.NoteEntity
 import com.nimavaziri.noto.data.local.ProjectEntity
 import com.nimavaziri.noto.data.local.TaskEntity
+import com.nimavaziri.noto.data.preferences.ThemePreference
 import com.nimavaziri.noto.data.preferences.UserPreferences
 import com.nimavaziri.noto.data.repository.UnifiedSearchResult
 import com.nimavaziri.noto.domain.link.LinkCandidate
@@ -92,8 +107,7 @@ import com.nimavaziri.noto.domain.time.JalaliCalendar
 import com.nimavaziri.noto.domain.time.RecurrenceRule
 import com.nimavaziri.noto.online.OnlineGateway
 import java.time.LocalDate
-enum class TopTab { TODAY, TASKS, NOTES, INTERESTS, MORE }
-enum class TasksSubView { INBOX, TODAY, UPCOMING }
+enum class TopTab { TODAY, TASKS, NOTES, MORE }
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun NotoApp(
@@ -103,13 +117,17 @@ fun NotoApp(
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val notes by viewModel.notes.collectAsStateWithLifecycle()
-    val recentNotes by viewModel.recentNotes.collectAsStateWithLifecycle()
     val projects by viewModel.projects.collectAsStateWithLifecycle()
-    val interests by viewModel.interests.collectAsStateWithLifecycle()
     val financeTransactions by viewModel.financeTransactions.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val isPersian = prefs.languageTag.startsWith("fa")
+    val systemDark = isSystemInDarkTheme()
+    val isDarkResolved = when (prefs.theme) {
+        ThemePreference.SYSTEM -> systemDark
+        ThemePreference.LIGHT -> false
+        ThemePreference.DARK -> true
+    }
     val todayIso = remember { viewModel.todayIso() }
     var currentTab by rememberSaveable { mutableStateOf(TopTab.TODAY) }
     var moreSubRoute by rememberSaveable { mutableStateOf<MoreDestination?>(null) }
@@ -125,89 +143,216 @@ fun NotoApp(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                    scrolledContainerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
+                ),
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.clickable {
+                            currentTab = TopTab.TODAY
+                            moreSubRoute = null
+                            showAddChooser = false
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_noto_lockup),
                             contentDescription = stringResource(R.string.app_name),
                             modifier = Modifier.height(28.dp),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.app_subtitle),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (!onlineGateway.isOnlineFlavor) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ) {
+                                Text(
+                                    stringResource(R.string.flavor_label),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 },
                 actions = {
-                    TextButton(
-                        onClick = { showProfileSheet = true },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        FantasyVectorAvatar(
-                            avatarId = prefs.userAvatarId,
-                            auraId = prefs.userAuraId,
-                            size = 32.dp
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(prefs.userFullName, style = MaterialTheme.typography.labelLarge)
-                    }
                     val searchDesc = stringResource(R.string.action_search)
-                    IconButton(
+                    TextButton(
                         onClick = { showSearchSheet = true },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = searchDesc }
                     ) {
-                        Icon(Icons.Rounded.Search, contentDescription = null)
+                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(21.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            stringResource(R.string.action_search_short),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            viewModel.setTheme(
+                                if (isDarkResolved) ThemePreference.LIGHT else ThemePreference.DARK
+                            )
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            if (isDarkResolved) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = stringResource(R.string.action_toggle_theme),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showProfileSheet = true },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        FantasyVectorAvatar(
+                            avatarId = prefs.userAvatarId,
+                            auraId = prefs.userAuraId,
+                            size = 36.dp
+                        )
                     }
                 }
             )
         },
         floatingActionButton = {
-            if (currentTab != TopTab.INTERESTS && (currentTab != TopTab.MORE || moreSubRoute == null)) {
-                ExtendedFloatingActionButton(
-                    onClick = { showAddChooser = true },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text(stringResource(R.string.fab_add)) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+            if (!creatingNewNote && editingNote == null) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (showAddChooser) {
+                        Surface(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 50.dp)
+                                .clickable {
+                                    showAddChooser = false
+                                    starterPrefillTitle = ""
+                                    starterPrefillBody = ""
+                                    creatingNewNote = true
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    stringResource(R.string.action_new_note),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Surface(
+                                    modifier = Modifier.size(32.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Description, null, Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 50.dp)
+                                .clickable {
+                                    showAddChooser = false
+                                    creatingNewTask = true
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    stringResource(R.string.action_new_task),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Surface(
+                                    modifier = Modifier.size(32.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.CheckBox, null, Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clickable { showAddChooser = !showAddChooser },
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shadowElevation = 8.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.fab_add),
+                                modifier = Modifier
+                                    .size(27.dp)
+                                    .rotate(if (showAddChooser) 45f else 0f)
+                            )
+                        }
+                    }
+                }
             }
         },
         bottomBar = {
-            NavigationBar(tonalElevation = 0.dp) {
+            NavigationBar(
+                tonalElevation = 0.dp,
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
+            ) {
                 NavigationBarItem(
                     selected = currentTab == TopTab.TODAY,
-                    onClick = { currentTab = TopTab.TODAY; moreSubRoute = null },
-                    icon = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_today)) }
+                    onClick = { currentTab = TopTab.TODAY; moreSubRoute = null; showAddChooser = false },
+                    icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_today), fontWeight = FontWeight.Bold) }
                 )
                 NavigationBarItem(
                     selected = currentTab == TopTab.TASKS,
-                    onClick = { currentTab = TopTab.TASKS; moreSubRoute = null },
-                    icon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_tasks)) }
+                    onClick = { currentTab = TopTab.TASKS; moreSubRoute = null; showAddChooser = false },
+                    icon = { Icon(Icons.Rounded.CheckBox, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_tasks), fontWeight = FontWeight.Bold) }
                 )
                 NavigationBarItem(
                     selected = currentTab == TopTab.NOTES,
-                    onClick = { currentTab = TopTab.NOTES; moreSubRoute = null },
+                    onClick = { currentTab = TopTab.NOTES; moreSubRoute = null; showAddChooser = false },
                     icon = { Icon(Icons.Rounded.Description, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_notes)) }
-                )
-                NavigationBarItem(
-                    selected = currentTab == TopTab.INTERESTS,
-                    onClick = { currentTab = TopTab.INTERESTS; moreSubRoute = null },
-                    icon = { Icon(Icons.Rounded.Interests, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_interests)) }
+                    label = { Text(stringResource(R.string.nav_notes), fontWeight = FontWeight.Bold) }
                 )
                 NavigationBarItem(
                     selected = currentTab == TopTab.MORE,
-                    onClick = { currentTab = TopTab.MORE; moreSubRoute = null },
-                    icon = { Icon(Icons.Rounded.MoreHoriz, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_more)) }
+                    onClick = {
+                        if (currentTab == TopTab.MORE) moreSubRoute = null
+                        currentTab = TopTab.MORE
+                        showAddChooser = false
+                    },
+                    icon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_more), fontWeight = FontWeight.Bold) }
                 )
             }
         }
@@ -218,13 +363,7 @@ fun NotoApp(
                 .padding(innerPadding),
             color = MaterialTheme.colorScheme.background
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                BoxBannerWrapper(
-                    prefs = prefs,
-                    isPersian = isPersian,
-                    currentTab = currentTab,
-                    onEditProfile = { showProfileSheet = true }
-                )
+            Box(modifier = Modifier.fillMaxSize()) {
             when {
                 creatingNewNote || editingNote != null -> {
                     NoteEditorScreen(
@@ -233,8 +372,8 @@ fun NotoApp(
                         initialBody = starterPrefillBody,
                         projects = projects,
                         allTasks = tasks,
-                        onSave = { id, title, body, pid ->
-                            viewModel.saveNote(id, title, body, pid)
+                        onSave = { id, title, body, pid, pinned, tags ->
+                            viewModel.saveNote(id, title, body, pid, pinned, tags)
                             creatingNewNote = false
                             editingNote = null
                             starterPrefillTitle = ""
@@ -255,17 +394,24 @@ fun NotoApp(
                     )
                 }
                 currentTab == TopTab.TODAY -> {
-                    TodayScreen(
+                    PreviewTodayScreen(
                         todayIso = todayIso,
                         isPersian = isPersian,
+                        userName = prefs.userFullName,
                         tasks = tasks,
-                        recentNotes = recentNotes,
-                        notesById = notes.associateBy { it.id },
+                        notes = notes,
+                        projects = projects,
+                        transactions = financeTransactions,
                         showPodcastShortcut = prefs.showPodcastShortcutOnToday,
-                        onQuickAdd = viewModel::quickAddTodayTask,
+                        onQuickAdd = viewModel::quickAddTask,
                         onToggleTask = viewModel::toggleTaskCompleted,
                         onEditTask = { editingTask = it },
                         onOpenNote = { editingNote = it },
+                        onOpenNotes = { currentTab = TopTab.NOTES },
+                        onOpenFinance = {
+                            currentTab = TopTab.MORE
+                            moreSubRoute = MoreDestination.FINANCE
+                        },
                         onOpenPodcast = {
                             currentTab = TopTab.MORE
                             moreSubRoute = MoreDestination.PODCAST
@@ -273,48 +419,32 @@ fun NotoApp(
                     )
                 }
                 currentTab == TopTab.TASKS -> {
-                    TasksScreen(
+                    PreviewTasksScreen(
                         todayIso = todayIso,
                         isPersian = isPersian,
                         tasks = tasks,
+                        notes = notes,
                         projects = projects,
-                        notesById = notes.associateBy { it.id },
                         onToggleTask = viewModel::toggleTaskCompleted,
                         onEditTask = { editingTask = it },
-                        onNewTask = { creatingNewTask = true },
-                        onCreateProject = { name -> viewModel.saveProject(name, "#286B5D") }
+                        onManageProjects = {
+                            currentTab = TopTab.MORE
+                            moreSubRoute = MoreDestination.PROJECTS
+                        }
                     )
                 }
                 currentTab == TopTab.NOTES -> {
-                    NotesScreen(
-                        notes = notes,
-                        projectsById = projects.associateBy { it.id },
-                        onNewNote = {
-                            starterPrefillTitle = ""
-                            starterPrefillBody = ""
-                            creatingNewNote = true
-                        },
-                        onPickStarter = { t, b ->
-                            starterPrefillTitle = t
-                            starterPrefillBody = b
-                            creatingNewNote = true
-                        },
-                        onOpenNote = { editingNote = it },
-                        onOpenSearch = { showSearchSheet = true }
-                    )
-                }
-                currentTab == TopTab.INTERESTS -> {
-                    InterestsHubScreen(
-                        todayIso = todayIso,
+                    PreviewNotesScreen(
                         isPersian = isPersian,
-                        interests = interests,
-                        transactions = financeTransactions,
-                        onAddInterest = viewModel::addInterest,
-                        onCycleStatus = viewModel::cycleInterestStatus,
-                        onUpdateRating = viewModel::updateInterestRating,
-                        onDeleteInterest = viewModel::deleteInterest,
-                        onAddTransaction = viewModel::addFinanceTransaction,
-                        onDeleteTransaction = viewModel::deleteFinanceTransaction
+                        notes = notes,
+                        tasks = tasks,
+                        projects = projects,
+                        onPickStarter = { title, body ->
+                            starterPrefillTitle = title
+                            starterPrefillBody = body
+                            creatingNewNote = true
+                        },
+                        onOpenNote = { editingNote = it }
                     )
                 }
                 currentTab == TopTab.MORE -> {
@@ -322,9 +452,19 @@ fun NotoApp(
                         destination = moreSubRoute,
                         onSelectDestination = { moreSubRoute = it },
                         viewModel = viewModel,
-                        onlineGateway = onlineGateway
+                        onlineGateway = onlineGateway,
+                        todayIso = todayIso,
+                        onEditProfile = { showProfileSheet = true }
                     )
                 }
+            }
+            if (showAddChooser) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f))
+                        .clickable { showAddChooser = false }
+                )
             }
             }
         }
@@ -340,53 +480,6 @@ fun NotoApp(
             }
         )
     }
-    // Prominent "+" button opens ONLY two clear actions: New Task | New Note
-    if (showAddChooser) {
-        ModalBottomSheet(onDismissRequest = { showAddChooser = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.fab_choose_title),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Button(
-                    onClick = {
-                        showAddChooser = false
-                        creatingNewTask = true
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_new_task))
-                }
-                OutlinedButton(
-                    onClick = {
-                        showAddChooser = false
-                        starterPrefillTitle = ""
-                        starterPrefillBody = ""
-                        creatingNewNote = true
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Rounded.Description, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_new_note))
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-    }
     if (creatingNewTask || editingTask != null) {
         TaskEditorSheet(
             existing = editingTask,
@@ -398,8 +491,8 @@ fun NotoApp(
                 creatingNewTask = false
                 editingTask = null
             },
-            onSave = { id, title, dueIso, remHour, remMin, exact, rec, pid, nid ->
-                viewModel.saveTask(id, title, dueIso, remHour, remMin, exact, rec, pid, nid)
+            onSave = { id, title, dueIso, remHour, remMin, exact, rec, pid, nid, details, priority ->
+                viewModel.saveTask(id, title, dueIso, remHour, remMin, exact, rec, pid, nid, details, priority)
                 creatingNewTask = false
                 editingTask = null
             },
@@ -428,445 +521,6 @@ fun NotoApp(
         }
     }
 }
-@Composable
-private fun TodayScreen(
-    todayIso: String,
-    isPersian: Boolean,
-    tasks: List<TaskEntity>,
-    recentNotes: List<NoteEntity>,
-    notesById: Map<Long, NoteEntity>,
-    showPodcastShortcut: Boolean,
-    onQuickAdd: (String) -> Unit,
-    onToggleTask: (TaskEntity) -> Unit,
-    onEditTask: (TaskEntity) -> Unit,
-    onOpenNote: (NoteEntity) -> Unit,
-    onOpenPodcast: () -> Unit
-) {
-    var quickTitle by rememberSaveable { mutableStateOf("") }
-    val overdue = remember(tasks, todayIso) {
-        tasks.filter { !it.isCompleted && it.dueDateIso != null && it.dueDateIso < todayIso }
-    }
-    val dueToday = remember(tasks, todayIso) {
-        tasks.filter { !it.isCompleted && it.dueDateIso == todayIso }
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.nav_today),
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Text(
-                    text = JalaliCalendar.formatForDisplay(todayIso, isPersian),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        if (showPodcastShortcut) {
-            item {
-                OutlinedButton(
-                    onClick = onOpenPodcast,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Rounded.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.nav_podcast))
-                }
-            }
-        }
-        // Quick Task Capture
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = quickTitle,
-                    onValueChange = { quickTitle = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(stringResource(R.string.today_quick_hint)) },
-                    shape = RoundedCornerShape(16.dp)
-                )
-                Button(
-                    onClick = {
-                        if (quickTitle.isNotBlank()) {
-                            onQuickAdd(quickTitle)
-                            quickTitle = ""
-                        }
-                    },
-                    enabled = quickTitle.isNotBlank(),
-                    modifier = Modifier.defaultMinSize(minHeight = 52.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(stringResource(R.string.today_add_btn))
-                }
-            }
-        }
-        if (overdue.isNotEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.section_overdue),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            items(overdue, key = { "ov_${it.id}" }) { task ->
-                TaskRowCard(
-                    task = task,
-                    todayIso = todayIso,
-                    isPersian = isPersian,
-                    relatedNote = task.relatedNoteId?.let { notesById[it] },
-                    onToggle = { onToggleTask(task) },
-                    onEdit = { onEditTask(task) }
-                )
-            }
-        }
-        if (dueToday.isNotEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.section_due_today),
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-            items(dueToday, key = { "td_${it.id}" }) { task ->
-                TaskRowCard(
-                    task = task,
-                    todayIso = todayIso,
-                    isPersian = isPersian,
-                    relatedNote = task.relatedNoteId?.let { notesById[it] },
-                    onToggle = { onToggleTask(task) },
-                    onEdit = { onEditTask(task) }
-                )
-            }
-        }
-        if (overdue.isEmpty() && dueToday.isEmpty()) {
-            item {
-                OutlinedCard(
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(R.string.empty_today_body),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    }
-                }
-            }
-        }
-        if (recentNotes.isNotEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.section_recent_notes),
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-            items(recentNotes, key = { "rn_${it.id}" }) { note ->
-                OutlinedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenNote(note) },
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = note.title.ifBlank { note.body.lineSequence().firstOrNull().orEmpty() },
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        if (note.body.isNotBlank()) {
-                            Text(
-                                text = note.body.replace('\n', ' ').take(100),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(72.dp)) }
-    }
-}
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TasksScreen(
-    todayIso: String,
-    isPersian: Boolean,
-    tasks: List<TaskEntity>,
-    projects: List<ProjectEntity>,
-    notesById: Map<Long, NoteEntity>,
-    onToggleTask: (TaskEntity) -> Unit,
-    onEditTask: (TaskEntity) -> Unit,
-    onNewTask: () -> Unit,
-    onCreateProject: (String) -> Unit
-) {
-    var subView by rememberSaveable { mutableStateOf(TasksSubView.INBOX) }
-    var selectedProjectId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var showNewProjectDialog by rememberSaveable { mutableStateOf(false) }
-    var newProjectName by rememberSaveable { mutableStateOf("") }
-    val filtered = remember(tasks, subView, selectedProjectId, todayIso) {
-        tasks.filter { t ->
-            val projectMatch = selectedProjectId == null || t.projectId == selectedProjectId
-            val viewMatch = when (subView) {
-                TasksSubView.INBOX -> t.dueDateIso == null
-                TasksSubView.TODAY -> t.dueDateIso != null && t.dueDateIso <= todayIso
-                TasksSubView.UPCOMING -> t.dueDateIso != null && t.dueDateIso > todayIso
-            }
-            projectMatch && viewMatch
-        }
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = subView == TasksSubView.INBOX,
-                    onClick = { subView = TasksSubView.INBOX },
-                    label = { Text(stringResource(R.string.tab_inbox)) }
-                )
-                FilterChip(
-                    selected = subView == TasksSubView.TODAY,
-                    onClick = { subView = TasksSubView.TODAY },
-                    label = { Text(stringResource(R.string.tab_today)) }
-                )
-                FilterChip(
-                    selected = subView == TasksSubView.UPCOMING,
-                    onClick = { subView = TasksSubView.UPCOMING },
-                    label = { Text(stringResource(R.string.tab_upcoming)) }
-                )
-            }
-        }
-        item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = selectedProjectId == null,
-                    onClick = { selectedProjectId = null },
-                    label = { Text(stringResource(R.string.filter_all_projects)) }
-                )
-                projects.forEach { proj ->
-                    FilterChip(
-                        selected = selectedProjectId == proj.id,
-                        onClick = { selectedProjectId = proj.id },
-                        label = { Text(proj.name) }
-                    )
-                }
-                TextButton(
-                    onClick = { showNewProjectDialog = true },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.action_new_project))
-                }
-            }
-        }
-        if (filtered.isEmpty()) {
-            item {
-                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(stringResource(R.string.empty_tasks_body))
-                        Button(
-                            onClick = onNewTask,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text(stringResource(R.string.action_new_task))
-                        }
-                    }
-                }
-            }
-        } else {
-            items(filtered, key = { it.id }) { task ->
-                TaskRowCard(
-                    task = task,
-                    todayIso = todayIso,
-                    isPersian = isPersian,
-                    relatedNote = task.relatedNoteId?.let { notesById[it] },
-                    onToggle = { onToggleTask(task) },
-                    onEdit = { onEditTask(task) }
-                )
-            }
-        }
-        item { Spacer(Modifier.height(72.dp)) }
-    }
-    if (showNewProjectDialog) {
-        AlertDialog(
-            onDismissRequest = { showNewProjectDialog = false },
-            title = { Text(stringResource(R.string.action_new_project)) },
-            text = {
-                OutlinedTextField(
-                    value = newProjectName,
-                    onValueChange = { newProjectName = it },
-                    label = { Text(stringResource(R.string.project_name_label)) },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (newProjectName.isNotBlank()) {
-                            onCreateProject(newProjectName)
-                            newProjectName = ""
-                            showNewProjectDialog = false
-                        }
-                    }
-                ) { Text(stringResource(R.string.action_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNewProjectDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
-        )
-    }
-}
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TaskRowCard(
-    task: TaskEntity,
-    todayIso: String,
-    isPersian: Boolean,
-    relatedNote: NoteEntity?,
-    onToggle: () -> Unit,
-    onEdit: () -> Unit
-) {
-    val isOverdue = !task.isCompleted && task.dueDateIso != null && task.dueDateIso < todayIso
-    val toggleDesc = stringResource(if (task.isCompleted) R.string.mark_incomplete else R.string.mark_complete)
-    val editDesc = stringResource(R.string.action_edit)
-    OutlinedCard(
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(
-            1.dp,
-            if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onToggle,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = toggleDesc }
-            ) {
-                Icon(
-                    imageVector = if (task.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = null,
-                    tint = if (task.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onEdit() }
-                    .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = task.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (isOverdue) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.ErrorOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "${stringResource(R.string.status_overdue)} • ${JalaliCalendar.formatShort(task.dueDateIso!!, isPersian)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    } else if (task.dueDateIso != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.Event,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = JalaliCalendar.formatShort(task.dueDateIso, isPersian),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (task.reminderLocalHour != null && task.reminderLocalMinute != null) {
-                        val hh = "%02d:%02d".format(task.reminderLocalHour, task.reminderLocalMinute)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (isPersian) PersianNormalizer.toPersianDigits(hh) else hh,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (relatedNote != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.Link,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = relatedNote.title.ifBlank { stringResource(R.string.search_type_note) },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-            TextButton(
-                onClick = onEdit,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = editDesc }
-            ) {
-                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.action_edit))
-            }
-        }
-    }
-}
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TaskEditorSheet(
@@ -876,11 +530,13 @@ private fun TaskEditorSheet(
     projects: List<ProjectEntity>,
     notes: List<NoteEntity>,
     onDismiss: () -> Unit,
-    onSave: (Long, String, String?, Int?, Int?, Boolean, RecurrenceRule, Long?, Long?) -> Unit,
+    onSave: (Long, String, String?, Int?, Int?, Boolean, RecurrenceRule, Long?, Long?, String, String) -> Unit,
     onDelete: (Long) -> Unit
 ) {
     val context = LocalContext.current
     var title by rememberSaveable(existing?.id) { mutableStateOf(existing?.title.orEmpty()) }
+    var details by rememberSaveable(existing?.id) { mutableStateOf(existing?.details.orEmpty()) }
+    var priority by rememberSaveable(existing?.id) { mutableStateOf(existing?.priority ?: "MEDIUM") }
     var dueDateIso by rememberSaveable(existing?.id) { mutableStateOf(existing?.dueDateIso) }
     var remHour by rememberSaveable(existing?.id) { mutableStateOf(existing?.reminderLocalHour) }
     var remMinute by rememberSaveable(existing?.id) { mutableStateOf(existing?.reminderLocalMinute) }
@@ -890,7 +546,7 @@ private fun TaskEditorSheet(
     }
     var projectId by rememberSaveable(existing?.id) { mutableStateOf(existing?.projectId) }
     var relatedNoteId by rememberSaveable(existing?.id) { mutableStateOf(existing?.relatedNoteId) }
-    var showMoreOptions by rememberSaveable { mutableStateOf(existing != null) }
+    var showMoreOptions by rememberSaveable { mutableStateOf(true) }
     var showNotifRationale by rememberSaveable { mutableStateOf(false) }
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -911,6 +567,15 @@ private fun TaskEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                Text(
+                    text = stringResource(
+                        if (existing == null) R.string.action_new_task else R.string.action_edit
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            item {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -919,26 +584,75 @@ private fun TaskEditorSheet(
                     shape = RoundedCornerShape(16.dp)
                 )
             }
+            item {
+                OutlinedTextField(
+                    value = details,
+                    onValueChange = { details = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.task_details_label)) },
+                    minLines = 3,
+                    shape = RoundedCornerShape(16.dp)
+                )
+            }
             // Easy optional Due Date
             item {
-                Text(stringResource(R.string.task_due_date), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = dueDateIso == todayIso,
-                        onClick = { dueDateIso = todayIso },
-                        label = { Text(stringResource(R.string.task_set_today)) }
-                    )
-                    FilterChip(
-                        selected = dueDateIso == tomorrowIso,
-                        onClick = { dueDateIso = tomorrowIso },
-                        label = { Text(stringResource(R.string.task_set_tomorrow)) }
-                    )
-                    if (dueDateIso != null) {
-                        FilterChip(
-                            selected = false,
-                            onClick = { dueDateIso = null },
-                            label = { Text(stringResource(R.string.task_clear_date)) }
-                        )
+                Text(stringResource(R.string.task_due_date), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    val firstDay = remember(todayIso) {
+                        runCatching { LocalDate.parse(todayIso) }.getOrElse { LocalDate.now() }
+                    }
+                    (0L..13L).forEach { offset ->
+                        val date = firstDay.plusDays(offset)
+                        val iso = date.toString()
+                        val selected = dueDateIso == iso
+                        Surface(
+                            modifier = Modifier
+                                .width(58.dp)
+                                .height(62.dp)
+                                .clickable { dueDateIso = iso },
+                            shape = RoundedCornerShape(16.dp),
+                            color = when {
+                                selected -> MaterialTheme.colorScheme.primary
+                                iso == todayIso -> MaterialTheme.colorScheme.primaryContainer
+                                else -> MaterialTheme.colorScheme.surface
+                            },
+                            contentColor = when {
+                                selected -> MaterialTheme.colorScheme.onPrimary
+                                iso == todayIso -> MaterialTheme.colorScheme.onPrimaryContainer
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    JalaliCalendar.weekdayShort(date, isPersian),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    notoDigits(JalaliCalendar.dayNumber(date, isPersian), isPersian),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+                if (dueDateIso != null) {
+                    TextButton(onClick = { dueDateIso = null }) {
+                        Text(stringResource(R.string.task_clear_date))
                     }
                 }
                 if (dueDateIso != null) {
@@ -1073,6 +787,59 @@ private fun TaskEditorSheet(
                                         Icon(Icons.Rounded.Add, contentDescription = "+5m")
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Text(
+                    stringResource(R.string.priority_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "LOW" to R.string.priority_low,
+                        "MEDIUM" to R.string.priority_medium,
+                        "HIGH" to R.string.priority_high
+                    ).forEach { (value, labelRes) ->
+                        val selected = priority == value
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clickable { priority = value },
+                            shape = RoundedCornerShape(16.dp),
+                            color = when {
+                                selected && value == "HIGH" -> MaterialTheme.colorScheme.secondaryContainer
+                                selected -> MaterialTheme.colorScheme.primaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainer
+                            },
+                            contentColor = when {
+                                selected && value == "HIGH" -> MaterialTheme.colorScheme.onSecondaryContainer
+                                selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    selected && value == "HIGH" -> MaterialTheme.colorScheme.secondary
+                                    selected -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -1214,7 +981,9 @@ private fun TaskEditorSheet(
                                 exactAlarm,
                                 recurrence,
                                 projectId,
-                                relatedNoteId
+                                relatedNoteId,
+                                details,
+                                priority
                             )
                         },
                         enabled = title.isNotBlank(),
@@ -1251,114 +1020,13 @@ private fun TaskEditorSheet(
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotesScreen(
-    notes: List<NoteEntity>,
-    projectsById: Map<Long, ProjectEntity>,
-    onNewNote: () -> Unit,
-    onPickStarter: (String, String) -> Unit,
-    onOpenNote: (NoteEntity) -> Unit,
-    onOpenSearch: () -> Unit
-) {
-    val dailyTitle = stringResource(R.string.starter_daily_title)
-    val dailyBody = stringResource(R.string.starter_daily_body)
-    val shopTitle = stringResource(R.string.starter_shopping_title)
-    val shopBody = stringResource(R.string.starter_shopping_body)
-    val meetTitle = stringResource(R.string.starter_meeting_title)
-    val meetBody = stringResource(R.string.starter_meeting_body)
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onOpenSearch,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.search_placeholder))
-                }
-                Button(
-                    onClick = onNewNote,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(stringResource(R.string.action_new_note))
-                }
-            }
-        }
-        // Helpful starting points instead of a confusing blank page
-        item {
-            Text(stringResource(R.string.starter_heading), style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(6.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onPickStarter(dailyTitle, dailyBody) }) { Text(dailyTitle) }
-                OutlinedButton(onClick = { onPickStarter(shopTitle, shopBody) }) { Text(shopTitle) }
-                OutlinedButton(onClick = { onPickStarter(meetTitle, meetBody) }) { Text(meetTitle) }
-            }
-        }
-        if (notes.isEmpty()) {
-            item {
-                OutlinedCard(shape = RoundedCornerShape(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.empty_notes_body),
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            }
-        } else {
-            items(notes, key = { it.id }) { note ->
-                OutlinedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenNote(note) },
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = note.title.ifBlank { note.body.lineSequence().firstOrNull().orEmpty() },
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        note.projectId?.let { pid ->
-                            projectsById[pid]?.let { proj ->
-                                Text(
-                                    text = proj.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        if (note.body.isNotBlank()) {
-                            Text(
-                                text = note.body.replace('\n', ' ').take(120),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(72.dp)) }
-    }
-}
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 private fun NoteEditorScreen(
     existing: NoteEntity?,
     initialTitle: String,
     initialBody: String,
     projects: List<ProjectEntity>,
     allTasks: List<TaskEntity>,
-    onSave: (Long, String, String, Long?) -> Unit,
+    onSave: (Long, String, String, Long?, Boolean, String) -> Unit,
     onDelete: (Long) -> Unit,
     onLinkTask: (Long, Long?) -> Unit,
     onCancel: () -> Unit
@@ -1366,6 +1034,8 @@ private fun NoteEditorScreen(
     var title by rememberSaveable(existing?.id) { mutableStateOf(existing?.title ?: initialTitle) }
     var body by rememberSaveable(existing?.id) { mutableStateOf(existing?.body ?: initialBody) }
     var projectId by rememberSaveable(existing?.id) { mutableStateOf(existing?.projectId) }
+    var isPinned by rememberSaveable(existing?.id) { mutableStateOf(existing?.isPinned ?: false) }
+    var tags by rememberSaveable(existing?.id) { mutableStateOf(existing?.tags.orEmpty()) }
     val relatedTasks = remember(existing?.id, allTasks) {
         if (existing == null) emptyList() else allTasks.filter { it.relatedNoteId == existing.id }
     }
@@ -1396,7 +1066,7 @@ private fun NoteEditorScreen(
                         }
                     }
                     Button(
-                        onClick = { onSave(existing?.id ?: 0L, title, body, projectId) },
+                        onClick = { onSave(existing?.id ?: 0L, title, body, projectId, isPinned, tags) },
                         enabled = title.isNotBlank() || body.isNotBlank(),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         shape = RoundedCornerShape(16.dp)
@@ -1412,6 +1082,38 @@ private fun NoteEditorScreen(
                 onValueChange = { title = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.note_title_label)) },
+                shape = RoundedCornerShape(16.dp)
+            )
+        }
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        stringResource(R.string.note_pinned_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Switch(checked = isPinned, onCheckedChange = { isPinned = it })
+                }
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = tags,
+                onValueChange = { tags = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.note_tags_label)) },
+                singleLine = true,
                 shape = RoundedCornerShape(16.dp)
             )
         }
@@ -1556,28 +1258,5 @@ private fun UnifiedSearchSheet(
             }
         }
         Spacer(Modifier.height(20.dp))
-    }
-}
-@Composable
-private fun BoxBannerWrapper(
-    prefs: UserPreferences,
-    isPersian: Boolean,
-    currentTab: TopTab,
-    onEditProfile: () -> Unit
-) {
-    val label = when (currentTab) {
-        TopTab.TODAY -> if (isPersian) "سلام،" else "Hello,"
-        TopTab.TASKS -> if (isPersian) "میز کارِ" else "Workspace of"
-        TopTab.NOTES -> if (isPersian) "دفتر یادداشتِ" else "Notebook of"
-        TopTab.INTERESTS -> if (isPersian) "دنیای علاقه‌مندی‌های" else "Interests & Finance of"
-        TopTab.MORE -> if (isPersian) "پروفایلِ" else "Profile:"
-    }
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        UserProfileBannerCard(
-            prefs = prefs,
-            isPersian = isPersian,
-            pageContextLabel = label,
-            onEditClick = onEditProfile
-        )
     }
 }
